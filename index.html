@@ -665,14 +665,14 @@
         canvas.style.height = `${h}px`;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  const scale = Math.min(1, Math.max(0.65, w / 900));
+  const scale = Math.min(1, Math.max(0.75, w / 1000));
 
   if (w < 600) {
-    cellW = 3.6;
-    cellH = 5.4;
+    cellW = 4.6;
+    cellH = 6.8;
   } else {
-    cellW = 5.2 * scale;
-    cellH = 7.8 * scale;
+    cellW = 6.2 * scale;
+    cellH = 9.2 * scale;
   }
 
         gridCols = Math.ceil(w / cellW);
