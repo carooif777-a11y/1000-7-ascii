@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>KANEKI // 1000 - 7</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --crimson: #ff002b;
+      --crimson-glow: rgba(255, 0, 43, 0.75);
+      --bg: #000000;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: var(--bg);
+      color: #f5f5f5;
+      font-family: 'JetBrains Mono', monospace;
+      user-select: none;
+    }
+
+    /* Fullscreen ASCII Canvas */
+    #asciiCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+    }
+
+    /* Subtle CRT scanlines + vignette */
+    .crt-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 5;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at center, transparent 40%, rgba(0, 0, 0, 0.85) 100%),
+        repeating-linear-gradient(
+          0deg,
+          rgba(255, 0, 40, 0.03) 0px,
+          rgba(255, 0, 40, 0.03) 1px,
+          transparent 1px,
+          transparent 3px
+        );
+    }
+
+    /* Red Flash overlay during transition */
+    #flashOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 8;
+      pointer-events: none;
+      background: radial-gradient(circle, rgba(255, 0, 43, 0.9) 0%, rgba(160, 0, 20, 0.85) 55%, rgba(0, 0, 0, 0.95) 100%);
+      opacity: 0;
+      mix-blend-mode: screen;
+      transition: opacity 0.08s ease-out;
+    }
+
+    /* Top HUD Counter */
+    .hud-top {
+      position: fixed;
+      top: max(18px, env(safe-area-inset-top));
+      left: 0;
+      right: 0;
+      z-index: 12;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      pointer-events: none;
+      padding: 0 16px;
+    }
+
+    .hud-bar {
+      width: 100%;
+      max-width: 900px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      color: rgba(255, 255, 255, 0.65);
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .counter-text {
+      font-size: clamp(1.35rem, 4.8vw, 2.5rem);
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: #ff1e42;
+      text-shadow:
+        0 0 8px var(--crimson),
+        0 0 20px var(--crimson-glow),
+        0 0 38px rgba(255, 0, 43, 0.45);
+      animation: counterFlicker 2.8s infinite;
+    }
+
+    @keyframes counterFlicker {
+      0%, 19%, 21%, 23%, 25%, 54%, 56%, 100% {
+        opacity: 1;
+        transform: translate(0, 0);
+      }
+      20%, 24% {
+        opacity: 0.72;
+        transform: translate(-1px, 0);
+      }
+      55% {
+        opacity: 0.85;
+        transform: translate(1px, -1px);
+      }
+    }
+
+    /* Glitch Shake */
+    .shake {
+      animation: glitchShake 0.14s infinite;
+    }
+
+    @keyframes glitchShake {
+      0% { transform: translate(0, 0); }
+      20% { transform: translate(-7px, 4px) skewX(-3deg); }
+      40% { transform: translate(6px, -5px) skewX(2deg); }
+      60% { transform: translate(-5px, -3px) skewX(-1deg); }
+      80% { transform: translate(7px, 3px) skewX(3deg); }
+      100% { transform: translate(0, 0); }
+    }
+
+    /* Floating Controls Bar */
+    .controls-wrap {
+      position: fixed;
+      right: 12px;
+      bottom: max(14px, env(safe-area-inset-bottom));
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+    }
+
+    .controls-panel {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 14px;
+      background: rgba(12, 12, 14, 0.82);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 0, 43, 0.35);
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.75), 0 0 18px rgba(255, 0, 43, 0.12);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    .controls-panel.hidden-panel {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(10px) scale(0.96);
+    }
+
+    .ctrl-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.06);
+      color: #f3f3f3;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 8px 12px;
+      border-radius: 9px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.18s ease;
+    }
+
+    .ctrl-btn:hover, .ctrl-btn:active {
+      border-color: var(--crimson);
+      background: rgba(255, 0, 43, 0.22);
+      box-shadow: 0 0 12px rgba(255, 0, 43, 0.45);
+      color: #fff;
+    }
+
+    .ctrl-btn.primary {
+      border-color: rgba(255, 0, 43, 0.65);
+      background: rgba(255, 0, 43, 0.2);
+      color: #ffe3e8;
+    }
+
+    .toggle-fab {
+      width: 38px;
+      height: 38px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 0, 43, 0.45);
+      background: rgba(10, 10, 12, 0.72);
+      color: rgba(255, 255, 255, 0.8);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      transition: all 0.2s ease;
+    }
+
+    .toggle-fab:hover {
+      border-color: var(--crimson);
+      color: #ff2b52;
+      box-shadow: 0 0 14px rgba(255, 0, 43, 0.5);
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--crimson);
+      box-shadow: 0 0 8px var(--crimson);
+      display: inline-block;
+    }
+
+    /* Hidden file inputs */
+    input[type="file"] {
+      display: none;
+    }
+
+    /* Drag & drop highlight */
+    .drop-active::after {
+      content: 'DROP IMAGE 1 OR 2 TO CONVERT TO ASCII';
+      position: fixed;
+      inset: 16px;
+      z-index: 50;
+      border: 2px dashed var(--crimson);
+      border-radius: 16px;
+      background: rgba(0, 0, 0, 0.82);
+      color: #ff3b5c;
+      font-weight: 800;
+      font-size: clamp(14px, 3vw, 22px);
+      letter-spacing: 0.1em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 20px;
+      text-shadow: 0 0 16px var(--crimson);
+    }
+.controls-wrap, .controls-panel, #toggleFab { display: none !important; }
+  </style>
+</head>
+<body>
+
+  <!-- Main ASCII Rendering Canvas -->
+  <canvas id="asciiCanvas"></canvas>
+
+  <!-- CRT Scanlines & Vignette -->
+  <div class="crt-overlay"></div>
+
+  <!-- Transition Red Flash -->
+  <div id="flashOverlay"></div>
+
+  <!-- Top HUD Counter -->
+  <header class="hud-top">
+    <div class="hud-bar">
+      <div class="flex items-center gap-2">
+        <span class="status-dot"></span>
+        <span>KANEKI // ASCII_ENGINE</span>
+      </div>
+      <span id="phaseLabel">STAGE_01 // SHADOW</span>
+    </div>
+    <div id="counterDisplay" class="counter-text">1000 - 7 = 993</div>
+  </header>
+
+  <!-- Floating Mobile-Friendly Controls -->
+  <div class="controls-wrap">
+    <div id="controlsPanel" class="controls-panel">
+      <button id="replayBtn" class="ctrl-btn primary" title="Replay 1000 - 7 sequence">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+        Replay
+      </button>
+      <label class="ctrl-btn" title="Upload Stage 1 (face hidden, B&W)">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Img 1
+        <input id="fileInput1" type="file" accept="image/*" />
+      </label>
+      <label class="ctrl-btn" title="Upload Stage 2 (head tilted up, red eye)">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Img 2
+        <input id="fileInput2" type="file" accept="image/*" />
+      </label>
+      <button id="hideBtn" class="ctrl-btn" title="Hide controls for clean cinematic view">
+        Hide UI
+      </button>
+    </div>
+
+    <button id="toggleFab" class="toggle-fab" title="Toggle controls">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3"></circle>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+      </svg>
+    </button>
+  </div>
+
+  <script>
+    (() => {
+      // ============================================================
+      // 1. DOM REFERENCES & CONFIGURATION
+      // ============================================================
+      const canvas = document.getElementById('asciiCanvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+      const counterDisplay = document.getElementById('counterDisplay');
+      const phaseLabel = document.getElementById('phaseLabel');
+      const flashOverlay = document.getElementById('flashOverlay');
+      const controlsPanel = document.getElementById('controlsPanel');
+      const toggleFab = document.getElementById('toggleFab');
+      const hideBtn = document.getElementById('hideBtn');
+      const replayBtn = document.getElementById('replayBtn');
+      const fileInput1 = document.getElementById('fileInput1');
+      const fileInput2 = document.getElementById('fileInput2');
+
+      const ASCII_CHARS = ' .:-=+*#%@';
+      const GLITCH_CHARS = '@#$%&*?!01/\\|[]{}<>';
+
+      // Sequence timing (seconds)
+      const STAGE1_DURATION = 4.0;
+      const GLITCH_DURATION = 0.65;
+      const TOTAL_LOOP_SECONDS = 14.0;
+
+      // Offscreen source canvases (used for both procedural defaults & uploaded images)
+      const srcCanvas1 = document.createElement('canvas');
+      const srcCanvas2 = document.createElement('canvas');
+      const srcCtx1 = srcCanvas1.getContext('2d', { willReadFrequently: true });
+      const srcCtx2 = srcCanvas2.getContext('2d', { willReadFrequently: true });
+
+      // ASCII grid cache
+      let gridCols = 0;
+      let gridRows = 0;
+      let cellW = 8;
+      let cellH = 12;
+      let gridData1 = null; // Array of { l, r, g, b }
+      let gridData2 = null;
+
+      // Animation state
+      let startTime = performance.now();
+      let lastCountVal = 1000;
+      let lastCounterTick = 0;
+      let dropToggle = 0;
+
+      // ============================================================
+      // 2. PROCEDURAL DEFAULT ANIME SILHOUETTES
+      // ============================================================
+      function drawDefaultStage1() {
+        const w = 320;
+        const h = 360;
+        srcCanvas1.width = w;
+        srcCanvas1.height = h;
+        const c = srcCtx1;
+
+        c.fillStyle = '#000000';
+        c.fillRect(0, 0, w, h);
+
+        // Soft rim light behind silhouette
+        const grad = c.createRadialGradient(w * 0.48, h * 0.44, 18, w * 0.48, h * 0.44, 165);
+        grad.addColorStop(0, 'rgba(200,200,210,0.28)');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        c.fillStyle = grad;
+        c.fillRect(0, 0, w, h);
+
+        // Shoulders & high collar (dark with crisp grey rim)
+        c.fillStyle = '#141416';
+        c.beginPath();
+        c.moveTo(w * 0.20, h);
+        c.quadraticCurveTo(w * 0.28, h * 0.72, w * 0.36, h * 0.66);
+        c.lineTo(w * 0.38, h * 0.54);
+        c.lineTo(w * 0.60, h * 0.56);
+        c.lineTo(w * 0.74, h * 0.72);
+        c.lineTo(w * 0.84, h);
+        c.closePath();
+        c.fill();
+
+        // Collar highlight
+        c.strokeStyle = 'rgba(215,215,220,0.75)';
+        c.lineWidth = 2.5;
+        c.beginPath();
+        c.moveTo(w * 0.36, h * 0.66);
+        c.lineTo(w * 0.38, h * 0.54);
+        c.lineTo(w * 0.58, h * 0.57);
+        c.stroke();
+
+        // Neck & chin (looking slightly up-left, B&W)
+        c.fillStyle = '#c8c8cc';
+        c.beginPath();
+        c.moveTo(w * 0.41, h * 0.57);
+        c.lineTo(w * 0.39, h * 0.48);
+        c.quadraticCurveTo(w * 0.26, h * 0.46, w * 0.25, h * 0.41);
+        c.lineTo(w * 0.28, h * 0.37);
+        c.lineTo(w * 0.26, h * 0.33); // nose
+        c.lineTo(w * 0.31, h * 0.28);
+        c.lineTo(w * 0.52, h * 0.32);
+        c.lineTo(w * 0.54, h * 0.58);
+        c.closePath();
+        c.fill();
+
+        // Heavy shadow hiding upper face/eyes
+        c.fillStyle = '#09090a';
+        c.beginPath();
+        c.moveTo(w * 0.24, h * 0.24);
+        c.lineTo(w * 0.55, h * 0.26);
+        c.lineTo(w * 0.52, h * 0.43);
+        c.quadraticCurveTo(w * 0.34, h * 0.42, w * 0.26, h * 0.36);
+        c.closePath();
+        c.fill();
+
+        // Lips silhouette line
+        c.strokeStyle = '#18181a';
+        c.lineWidth = 2;
+        c.beginPath();
+        c.moveTo(w * 0.255, h * 0.415);
+        c.lineTo(w * 0.31, h * 0.42);
+        c.stroke();
+
+        // Subtle blood tear streak on cheek/neck
+        c.strokeStyle = 'rgba(30,30,32,0.9)';
+        c.lineWidth = 2.2;
+        c.beginPath();
+        c.moveTo(w * 0.34, h * 0.39);
+        c.quadraticCurveTo(w * 0.33, h * 0.47, w * 0.35, h * 0.55);
+        c.stroke();
+
+        // Spiky messy dark-grey/white anime hair obscuring face
+        const spikes = [
+          [0.21, 0.28, 0.35, 0.14],
+          [0.25, 0.34, 0.39, 0.18],
+          [0.31, 0.37, 0.44, 0.20],
+          [0.38, 0.36, 0.49, 0.16],
+          [0.44, 0.32, 0.58, 0.15],
+          [0.54, 0.22, 0.68, 0.17],
+          [0.62, 0.28, 0.74, 0.25],
+          [0.65, 0.37, 0.76, 0.36],
+          [0.60, 0.45, 0.71, 0.46],
+          [0.53, 0.48, 0.64, 0.54]
+        ];
+        c.lineWidth = 3;
+        spikes.forEach(([x1, y1, x2, y2], i) => {
+          c.fillStyle = i % 2 === 0 ? '#b8b8be' : '#6c6c72';
+          c.beginPath();
+          c.moveTo(w * x2, h * y2);
+          c.lineTo(w * x1, h * y1);
+          c.lineTo(w * (x1 + 0.08), h * (y1 + 0.05));
+          c.closePath();
+          c.fill();
+        });
+
+        // Ear detail
+        c.fillStyle = '#9e9ea6';
+        c.beginPath();
+        c.ellipse(w * 0.52, h * 0.40, 10, 15, -0.15, 0, Math.PI * 2);
+        c.fill();
+        c.strokeStyle = '#18181c';
+        c.lineWidth = 1.6;
+        c.stroke();
+
+        // Fine texture hair strokes
+        c.strokeStyle = 'rgba(240,240,245,0.6)';
+        c.lineWidth = 1.2;
+        for (let i = 0; i < 42; i++) {
+          const angle = Math.PI * 0.8 + (i / 42) * Math.PI * 1.45;
+          const r1 = 30 + (i % 5) * 6;
+          const r2 = 80 + (i % 7) * 9;
+          c.beginPath();
+          c.moveTo(w * 0.48 + Math.cos(angle) * r1, h * 0.32 + Math.sin(angle) * r1);
+          c.lineTo(w * 0.48 + Math.cos(angle) * r2, h * 0.32 + Math.sin(angle) * r2 * 0.85);
+          c.stroke();
+        }
+      }
+
+      function drawDefaultStage2() {
+        const w = 320;
+        const h = 360;
+        srcCanvas2.width = w;
+        srcCanvas2.height = h;
+        const c = srcCtx2;
+
+        c.fillStyle = '#000000';
+        c.fillRect(0, 0, w, h);
+
+        // Dramatic crimson kagune tendrils rising from lower left
+        for (let t = 0; t < 7; t++) {
+          c.strokeStyle = t % 2 === 0 ? '#e60026' : '#8a0016';
+          c.lineWidth = 4 + (t % 3) * 3;
+          c.beginPath();
+          c.moveTo(0, h * (0.62 + t * 0.055));
+          c.bezierCurveTo(
+            w * 0.18, h * (0.58 + (t % 2) * 0.08),
+            w * 0.30, h * (0.72 - (t % 3) * 0.06),
+            w * 0.46, h * (0.66 + (t - 3) * 0.04)
+          );
+          c.stroke();
+        }
+
+        // Body & collar
+        c.fillStyle = '#120b0d';
+        c.beginPath();
+        c.moveTo(w * 0.34, h);
+        c.lineTo(w * 0.38, h * 0.62);
+        c.lineTo(w * 0.60, h * 0.56);
+        c.lineTo(w * 0.68, h);
+        c.closePath();
+        c.fill();
+
+        // Sharp white collar/chest edge
+        c.fillStyle = '#f2eef0';
+        c.beginPath();
+        c.moveTo(w * 0.43, h * 0.72);
+        c.lineTo(w * 0.63, h * 0.78);
+        c.lineTo(w * 0.56, h * 0.90);
+        c.closePath();
+        c.fill();
+
+        // Neck & head tilted far UP looking right
+        c.fillStyle = '#f2eff0';
+        c.beginPath();
+        c.moveTo(w * 0.42, h * 0.58);
+        c.lineTo(w * 0.55, h * 0.44);
+        c.lineTo(w * 0.69, h * 0.38); // jaw
+        c.lineTo(w * 0.73, h * 0.31); // chin/teeth
+        c.lineTo(w * 0.68, h * 0.25); // nose tip
+        c.lineTo(w * 0.59, h * 0.20); // forehead
+        c.lineTo(w * 0.38, h * 0.34);
+        c.lineTo(w * 0.36, h * 0.54);
+        c.closePath();
+        c.fill();
+
+        // Grinning teeth line
+        c.strokeStyle = '#1a0a0c';
+        c.lineWidth = 2;
+        c.beginPath();
+        c.moveTo(w * 0.65, h * 0.34);
+        c.quadraticCurveTo(w * 0.69, h * 0.33, w * 0.72, h * 0.30);
+        c.stroke();
+
+        // White messy hair sweeping backward
+        c.fillStyle = '#e8e4e6';
+        for (let i = 0; i < 16; i++) {
+          const angle = Math.PI * 0.65 + (i / 16) * Math.PI * 1.1;
+          c.beginPath();
+          c.moveTo(w * 0.46, h * 0.33);
+          c.lineTo(
+            w * 0.46 + Math.cos(angle) * (88 + (i % 4) * 14),
+            h * 0.33 + Math.sin(angle) * (70 + (i % 3) * 12)
+          );
+          c.lineTo(
+            w * 0.46 + Math.cos(angle + 0.16) * 44,
+            h * 0.33 + Math.sin(angle + 0.16) * 44
+          );
+          c.closePath();
+          c.fill();
+        }
+
+        // Blood streaks dripping across cheek and neck
+        c.strokeStyle = '#d10022';
+        c.lineWidth = 2.6;
+        c.beginPath();
+        c.moveTo(w * 0.56, h * 0.30);
+        c.quadraticCurveTo(w * 0.51, h * 0.42, w * 0.54, h * 0.56);
+        c.moveTo(w * 0.61, h * 0.32);
+        c.quadraticCurveTo(w * 0.57, h * 0.40, w * 0.60, h * 0.52);
+        c.stroke();
+
+        // Dark sclera socket
+        c.fillStyle = '#140004';
+        c.beginPath();
+        c.ellipse(w * 0.575, h * 0.295, 11, 8, -0.35, 0, Math.PI * 2);
+        c.fill();
+
+        // Glowing crimson Ghoul eye
+        const eyeGlow = c.createRadialGradient(w * 0.58, h * 0.295, 2, w * 0.58, h * 0.295, 24);
+        eyeGlow.addColorStop(0, '#ff3355');
+        eyeGlow.addColorStop(0.35, '#ff002b');
+        eyeGlow.addColorStop(1, 'rgba(255, 0, 43, 0)');
+        c.fillStyle = eyeGlow;
+        c.beginPath();
+        c.arc(w * 0.58, h * 0.295, 24, 0, Math.PI * 2);
+        c.fill();
+
+        c.fillStyle = '#ff1a3c';
+        c.beginPath();
+        c.arc(w * 0.58, h * 0.295, 5.2, 0, Math.PI * 2);
+        c.fill();
+      }
+
+      // ============================================================
+      // 3. IMAGE SAMPLING -> ASCII GRID
+      // ============================================================
+      function sampleCanvasToGrid(sourceCanvas) {
+        if (gridCols <= 0 || gridRows <= 0) return [];
+        const temp = document.createElement('canvas');
+        temp.width = gridCols;
+        temp.height = gridRows;
+        const tctx = temp.getContext('2d', { willReadFrequently: true });
+        tctx.fillStyle = '#000';
+        tctx.fillRect(0, 0, gridCols, gridRows);
+
+        // Cover-fit image keeping aspect ratio centered
+        const sW = sourceCanvas.width || 1;
+        const sH = sourceCanvas.height || 1;
+        const sRatio = sW / sH;
+        const dRatio = (gridCols * cellW) / (gridRows * cellH);
+        let drawW = gridCols;
+        let drawH = gridRows;
+        let offsetX = 0;
+        let offsetY = 0;
+
+        if (sRatio > dRatio) {
+          drawH = gridRows;
+          drawW = gridRows * (sRatio * (cellH / cellW));
+          offsetX = (gridCols - drawW) / 2;
+        } else {
+          drawW = gridCols;
+          drawH = gridCols / (sRatio * (cellH / cellW));
+          offsetY = (gridRows - drawH) * 0.35; // slight upward bias for portraits
+        }
+
+        tctx.drawImage(sourceCanvas, offsetX, offsetY, drawW, drawH);
+        const imgData = tctx.getImageData(0, 0, gridCols, gridRows).data;
+        const out = new Array(gridCols * gridRows);
+
+        for (let i = 0; i < gridCols * gridRows; i++) {
+          const p = i * 4;
+          const r = imgData[p];
+          const g = imgData[p + 1];
+          const b = imgData[p + 2];
+          // Perceived brightness
+          const l = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+          out[i] = { l, r, g, b };
+        }
+        return out;
+      }
+
+      function rebuildGrids() {
+        gridData1 = sampleCanvasToGrid(srcCanvas1);
+        gridData2 = sampleCanvasToGrid(srcCanvas2);
+      }
+
+      function resize() {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
+        canvas.style.width = `${w}px`;
+        canvas.style.height = `${h}px`;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        // Adaptive ASCII cell size for crisp mobile & desktop legibility
+        if (w < 600) {
+          cellW = 6.5;
+          cellH = 9.5;
+        } else {
+          cellW = 8.2;
+          cellH = 12;
+        }
+
+        gridCols = Math.ceil(w / cellW);
+        gridRows = Math.ceil(h / cellH);
+        rebuildGrids();
+      }
+
+      // ============================================================
+      // 4. FILE UPLOAD / DRAG & DROP
+      // ============================================================
+      function loadUserImage(file, targetStage) {
+        if (!file || !file.type.startsWith('image/')) return;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const targetCanvas = targetStage === 1 ? srcCanvas1 : srcCanvas2;
+            const targetCtx = targetStage === 1 ? srcCtx1 : srcCtx2;
+            targetCanvas.width = img.width;
+            targetCanvas.height = img.height;
+            targetCtx.drawImage(img, 0, 0);
+            rebuildGrids();
+            restartSequence();
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      fileInput1.addEventListener('change', (e) => {
+        loadUserImage(e.target.files[0], 1);
+      });
+function loadDefaultImages() {
+  const stages = [
+    { src: 'img1.jpg', canvas: srcCanvas1, ctx: srcCtx1 },
+    { src: 'img2.jpg', canvas: srcCanvas2, ctx: srcCtx2 }
+  ];
+
+  stages.forEach(({ src, canvas, ctx }) => {
+    const img = new Image();
+    img.onload = () => {
+      canvas.width = img.width;
+      canvas.height = img.height;
+      ctx.drawImage(img, 0, 0);
+      if (typeof rebuildGrids === 'function') rebuildGrids();
+      if (typeof restartSequence === 'function') restartSequence();
+    };
+    img.src = src;
+  });
+}
+
+window.addEventListener('load', loadDefaultImages);
+
+      fileInput2.addEventListener('change', (e) => {
+        loadUserImage(e.target.files[0], 2);
+      });
+
+      // Drag & drop directly onto the screen
+      ['dragenter', 'dragover'].forEach((evt) => {
+        window.addEventListener(evt, (e) => {
+          e.preventDefault();
+          document.body.classList.add('drop-active');
+        });
+      });
+
+      ['dragleave', 'drop'].forEach((evt) => {
+        window.addEventListener(evt, (e) => {
+          e.preventDefault();
+          document.body.classList.remove('drop-active');
+        });
+      });
+
+      window.addEventListener('drop', (e) => {
+        const files = Array.from(e.dataTransfer.files || []).filter(f => f.type.startsWith('image/'));
+        if (files.length >= 2) {
+          loadUserImage(files[0], 1);
+          loadUserImage(files[1], 2);
+        } else if (files.length === 1) {
+          dropToggle = dropToggle === 1 ? 2 : 1;
+          loadUserImage(files[0], dropToggle);
+        }
+      });
+
+      // ============================================================
+      // 5. CONTROLS
+      // ============================================================
+      function restartSequence() {
+        startTime = performance.now();
+        lastCountVal = 1000;
+        lastCounterTick = 0;
+        counterDisplay.textContent = '1000 - 7 = 993';
+      }
+
+      replayBtn.addEventListener('click', restartSequence);
+
+      toggleFab.addEventListener('click', () => {
+        controlsPanel.classList.toggle('hidden-panel');
+      });
+
+      hideBtn.addEventListener('click', () => {
+        controlsPanel.classList.add('hidden-panel');
+      });
+
+      // ============================================================
+      // 6. MAIN ANIMATION LOOP
+      // ============================================================
+      function updateCounter(now, elapsedSec) {
+        if (elapsedSec < 0.4) {
+          counterDisplay.textContent = '1000 - 7';
+          return;
+        }
+        const tickRate = elapsedSec >= STAGE1_DURATION ? 95 : 220;
+        if (now - lastCounterTick >= tickRate) {
+          lastCounterTick = now;
+          let nextVal = lastCountVal - 7;
+          if (nextVal < 0) nextVal = 1000;
+          counterDisplay.textContent = `${lastCountVal} - 7 = ${nextVal}`;
+          lastCountVal = nextVal;
+        }
+      }
+
+      function render(now) {
+        const elapsedSec = ((now - startTime) / 1000) % TOTAL_LOOP_SECONDS;
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+
+        updateCounter(now, elapsedSec);
+
+        // Determine Phase
+        const isStage1 = elapsedSec < STAGE1_DURATION;
+        const isGlitch = elapsedSec >= STAGE1_DURATION && elapsedSec < STAGE1_DURATION + GLITCH_DURATION;
+        const isStage2 = !isStage1 && !isGlitch;
+
+        if (isStage1) {
+          phaseLabel.textContent = 'STAGE_01 // SHADOW';
+          flashOverlay.style.opacity = '0';
+          canvas.classList.remove('shake');
+        } else if (isGlitch) {
+          phaseLabel.textContent = 'TRANSFORM // 1000 - 7';
+          const glitchProgress = (elapsedSec - STAGE1_DURATION) / GLITCH_DURATION;
+          flashOverlay.style.opacity = Math.sin(glitchProgress * Math.PI).toFixed(2);
+          canvas.classList.add('shake');
+        } else {
+          phaseLabel.textContent = 'STAGE_02 // KAGUNE_RED';
+          flashOverlay.style.opacity = '0';
+          canvas.classList.remove('shake');
+        }
+
+        // Clear frame
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, w, h);
+
+        // Compute slow dramatic zoom-in
+        let zoom = 1;
+        if (isStage1) {
+          zoom = 1 + 0.12 * (elapsedSec / STAGE1_DURATION);
+        } else if (isGlitch) {
+          zoom = 1.12 + Math.random() * 0.08;
+        } else {
+          const p2 = Math.min(1, (elapsedSec - (STAGE1_DURATION + GLITCH_DURATION)) / (TOTAL_LOOP_SECONDS - STAGE1_DURATION - GLITCH_DURATION));
+          zoom = 1.03 + 0.14 * p2;
+        }
+
+        ctx.save();
+        ctx.translate(w / 2, h * 0.5);
+        ctx.scale(zoom, zoom);
+        ctx.translate(-w / 2, -h * 0.5);
+
+        ctx.font = `700 ${Math.floor(cellH * 0.96)}px "JetBrains Mono", monospace`;
+        ctx.textBaseline = 'top';
+
+        const activeGrid = isStage1 ? gridData1 : gridData2;
+
+        if (activeGrid && activeGrid.length) {
+          for (let r = 0; r < gridRows; r++) {
+            const y = r * cellH;
+            // Subtle horizontal glitch slice offset
+            const rowShift = isGlitch && Math.random() > 0.55
+              ? (Math.random() - 0.5) * 28
+              : 0;
+
+            for (let c = 0; c < gridCols; c++) {
+              const cell = activeGrid[r * gridCols + c];
+              if (!cell || cell.l < 0.07) continue;
+
+              const x = c * cellW + rowShift;
+              let chIndex = Math.floor(cell.l * (ASCII_CHARS.length - 1));
+              let ch = ASCII_CHARS[Math.max(1, chIndex)];
+
+              if (isGlitch) {
+                ch = GLITCH_CHARS[(Math.random() * GLITCH_CHARS.length) | 0];
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = '#ff002b';
+                ctx.fillStyle = Math.random() > 0.35 ? '#ff002b' : '#ffffff';
+                ctx.fillText(ch, x, y);
+                continue;
+              }
+
+              if (isStage1) {
+                // Stage 1: Crisp glowing monochrome white/silver ASCII
+                const v = Math.min(255, Math.floor(110 + cell.l * 145));
+                ctx.shadowBlur = cell.l > 0.72 ? 6 : 0;
+                ctx.shadowColor = 'rgba(255, 255, 255, 0.55)';
+                ctx.fillStyle = `rgb(${v},${v},${v + 4 > 255 ? 255 : v + 4})`;
+                ctx.fillText(ch, x, y);
+              } else {
+                // Stage 2: Highlight red eye / blood tendrils in glowing crimson #ff0033
+                const redness = cell.r - Math.max(cell.g, cell.b) * 0.65;
+                if (redness > 32) {
+                  ctx.shadowBlur = 12;
+                  ctx.shadowColor = '#ff0033';
+                  ctx.fillStyle = `rgb(255, ${Math.min(70, Math.floor(cell.g * 0.35))}, ${Math.min(85, Math.floor(cell.b * 0.45))})`;
+                } else {
+                  const v = Math.min(255, Math.floor(105 + cell.l * 150));
+                  ctx.shadowBlur = cell.l > 0.78 ? 6 : 0;
+                  ctx.shadowColor = 'rgba(255, 220, 225, 0.45)';
+                  ctx.fillStyle = `rgb(${v},${Math.floor(v * 0.94)},${Math.floor(v * 0.95)})`;
+                }
+                ctx.fillText(ch, x, y);
+              }
+            }
+          }
+        }
+
+        ctx.shadowBlur = 0;
+        ctx.restore();
+
+        requestAnimationFrame(render);
+      }
+
+      // ============================================================
+      // 7. INIT
+      // ============================================================
+      drawDefaultStage1();
+      drawDefaultStage2();
+      resize();
+      window.addEventListener('resize', resize);
+      requestAnimationFrame(render);
+   function loadDefaultImages() {
+    const bgAudio = document.getElementById('bgAudio');
+    const tryPlayAudio = () => {
+      if (!bgAudio) return;
+      bgAudio.volume = 0.4;
+      bgAudio.play().catch(() => {
+        window.addEventListener('pointerdown', () => bgAudio.play().catch(() => {}), { once: true });
+      });
+    };
+
+    let loadedCount = 0;
+    const stages = [
+      { src: 'img1.jpg', canvas: srcCanvas1, ctx: srcCtx1 },
+      { src: 'img2.jpg', canvas: srcCanvas2, ctx: srcCtx2 }
+    ];
+
+    stages.forEach(({ src, canvas, ctx }) => {
+      const img = new Image();
+      img.onload = () => {
+        canvas.width = img.width;
+        canvas.height = img.height;
+        ctx.drawImage(img, 0, 0);
+        loadedCount++;
+        if (loadedCount === 2) {
+          if (typeof rebuildGrids === 'function') rebuildGrids();
+          if (typeof restartSequence === 'function') restartSequence();
+          tryPlayAudio();
+        }
+      };
+      img.src = src;
+    });
+  }
+  loadDefaultImages();
+ })();
+  </script>
+<audio id="bgAudio" src="sound.mp3" preload="auto" playsinline></audio>
+</body>
+</html>
