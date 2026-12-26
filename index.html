@@ -665,14 +665,14 @@
         canvas.style.height = `${h}px`;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-        // Adaptive ASCII cell size for crisp mobile & desktop legibility
-        if (w < 600) {
-          cellW = 6.5;
-          cellH = 9.5;
-        } else {
-          cellW = 8.2;
-          cellH = 12;
-        }
+        // Ultra-crisp ASCII density (balanced for mobile & desktop)
+  if (w < 600) {
+    cellW = 4.2;
+    cellH = 6.2;
+  } else {
+    cellW = 5.2;
+    cellH = 7.8;
+  }
 
         gridCols = Math.ceil(w / cellW);
         gridRows = Math.ceil(h / cellH);
