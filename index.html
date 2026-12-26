@@ -942,9 +942,47 @@ window.addEventListener('load', loadDefaultImages);
       img.src = src;
     });
   }
-  loadDefaultImages();
+const bgAudio = document.getElementById('bgAudio');
+  const tryPlayAudio = () => {
+    if (!bgAudio) return;
+    bgAudio.volume = 0.4;
+    bgAudio.loop = true;
+    bgAudio.play().catch(() => {
+      window.addEventListener('pointerdown', () => bgAudio.play().catch(() => {}), { once: true });
+    });
+  };
+
+  let loadedCount = 0;
+  let sequenceStarted = false;
+  const stages = [
+    { src: 'img1.jpg', canvas: srcCanvas1, ctx: srcCtx1 },
+    { src: 'img2.jpg', canvas: srcCanvas2, ctx: srcCtx2 }
+  ];
+
+  stages.forEach(({ src, canvas, ctx }) => {
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = async () => {
+      try { await img.decode(); } catch (_) {}
+      canvas.width = img.naturalWidth || img.width;
+      canvas.height = img.naturalHeight || img.height;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+      loadedCount++;
+      if (loadedCount === 2 && !sequenceStarted) {
+        sequenceStarted = true;
+        if (typeof rebuildGrids === 'function') rebuildGrids();
+        if (typeof restartSequence === 'function') restartSequence();
+        tryPlayAudio();
+      }
+    };
+    img.src = src;
+  });
  })();
   </script>
-<audio id="bgAudio" src="sound.mp3" preload="auto" playsinline></audio>
+<audio id="bgAudio" src="sound.mp3" preload="auto" playsinline loop></audio>
 </body>
 </html>
